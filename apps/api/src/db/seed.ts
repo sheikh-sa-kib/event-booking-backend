@@ -5,7 +5,7 @@ export async function seed(): Promise<void> {
   const pool = getPool();
   console.log('🌱 Starting idempotent seed...');
 
-  const passwordHash = await argon2.hash('demo-password-123', {
+  const passwordHash = await argon2.hash(process.env.SEED_PASSWORD ?? 'demo-password-123', {
     memoryCost: 19456,
     timeCost: 2,
     parallelism: 1,
@@ -322,8 +322,8 @@ export async function seed(): Promise<void> {
     await client.query('COMMIT');
 
     console.log('✅ Seed complete:');
-    console.log('   - 1 organizer (organizer@seatlock.test / demo-password-123)');
-    console.log('   - 1 demo user (demo@seatlock.test / demo-password-123)');
+    console.log('   - 1 organizer (organizer@seatlock.test)');
+    console.log('   - 1 demo user (demo@seatlock.test)');
     console.log('   - 20 buyer accounts');
     console.log('   - 3 venues in Dhaka');
     console.log('   - 12 events (8 upcoming, 2 past, 1 sold out, 1 paused)');
@@ -339,7 +339,15 @@ export async function seed(): Promise<void> {
 }
 
 if (process.argv[1]?.includes('seed.ts')) {
-  seed()
+  // --if-empty: safe on every deploy, because seed() wipes all data
+  const run = async () => {
+    if (process.argv.includes('--if-empty')) {
+      const { rowCount } = await getPool().query('SELECT 1 FROM users LIMIT 1');
+      if (rowCount) return console.log('Database already has data: seed skipped');
+    }
+    await seed();
+  };
+  run()
     .then(() => closePool())
     .catch((err) => {
       console.error(err);

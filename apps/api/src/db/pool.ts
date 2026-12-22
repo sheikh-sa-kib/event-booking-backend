@@ -13,8 +13,8 @@ export function getPool(): Pool {
     });
 
     pool.on('error', (err) => {
-      console.error('Unexpected error on idle client', err);
-      process.exit(-1);
+      // Hosted Postgres closes idle connections; the pool drops the client and opens a new one
+      console.error('Idle database connection lost', err);
     });
   }
 

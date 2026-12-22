@@ -38,6 +38,9 @@ const envSchema = z.object({
   // Secure cookies need HTTPS. Only set to 'false' for the plain-HTTP public-IP fallback.
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
 
+  RUN_REAPER: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(1),
+
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
   API_ORIGIN: z.string().url().default('http://localhost:4000'),
   

@@ -18,10 +18,11 @@ import bookingsRouter from './routes/bookings.routes.js';
 import { labRouter } from './routes/lab.routes.js';
 import { paymentsRouter } from './routes/payments.routes.js';
 import { metrics } from './services/metrics.service.js';
+import { startReaper } from './workers/reaper.js';
 
 const app: Express = express();
 const port = cfg.PORT;
-app.set('trust proxy', 1); // behind exactly one reverse proxy (Caddy) in production
+app.set('trust proxy', cfg.TRUST_PROXY_HOPS); // proxies in front of the API, for the real client IP
 
 app.use(requestIdMiddleware);
 app.use(
@@ -89,8 +90,9 @@ app.get('/api/me', requireAuth, (req: Request, res: Response) => {
   res.status(200).json({ user: req.user });
 });
 
-// Metrics endpoint per TechSpec §7 & §13
-app.get('/metrics', (_req: Request, res: Response) => {
+// Metrics endpoint per TechSpec §7 & §13. Not public: in production the API is reachable directly.
+app.get('/metrics', (_req: Request, res: Response, next) => {
+  if (cfg.NODE_ENV === 'production') return next();
   res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
   res.status(200).send(metrics.toPrometheus());
 });
@@ -117,6 +119,8 @@ if (process.env.NODE_ENV !== 'test') {
   server = app.listen(port, () => {
     console.log(`✅ API server running on http://localhost:${port}`);
     console.log(`🔐 Lock strategy: ${cfg.LOCK_STRATEGY}`);
+    // Hosts without a separate worker process run the reaper here
+    if (cfg.RUN_REAPER) void startReaper('reaper-api');
   });
 }
 
