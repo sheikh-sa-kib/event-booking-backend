@@ -1,3 +1,5 @@
+> Backend repository. The matching frontend is in `event-booking-frontend`.
+
 # SeatLock
 
 Event booking system teaching database **concurrency**, **transactions**, **row-level locking**, and **idempotency**.

@@ -92,16 +92,6 @@ services:
     networks: [internal]
     mem_limit: 192m
 
-  web:
-    build: { context: ., dockerfile: apps/web/Dockerfile }
-    image: seatlock-web:latest
-    restart: unless-stopped
-    depends_on:
-      api: { condition: service_healthy }
-    networks:
-      edge: { aliases: [seatlock-web] }
-    mem_limit: 256m
-
 volumes:
   pgdata:
 

@@ -5,7 +5,6 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
-COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 # shortcut: devDependencies stay in the image because the API runs TypeScript through tsx
 # (the shared package ships .ts source). Bundle with esbuild if image size starts to matter.

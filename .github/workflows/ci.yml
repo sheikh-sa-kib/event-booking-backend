@@ -37,7 +37,6 @@ jobs:
       - run: npm run seed
       - run: npm test
       - run: npm run verify:integrity
-      - run: npm -w apps/web run build
 
   docker:
     # Builds the production images, so a broken Dockerfile fails here and not at deploy time.
@@ -46,5 +45,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/api/Dockerfile -t seatlock-api:ci .
-      - run: docker build -f apps/web/Dockerfile -t seatlock-web:ci .
       - run: cp .env.prod.example .env.prod && docker compose -f compose.prod.yaml --env-file .env.prod config --quiet
