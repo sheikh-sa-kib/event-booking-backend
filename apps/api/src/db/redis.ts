@@ -19,7 +19,9 @@ export function getRedis(): Redis {
 
 export async function closeRedis(): Promise<void> {
   if (redis) {
-    await redis.quit();
+    const client = redis;
+    // quit() rejects when the connection never authenticated; still close the socket
+    await client.quit().catch(() => client.disconnect());
     redis = null;
   }
 }

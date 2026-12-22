@@ -50,24 +50,14 @@ app.use(
 
 // Health check — real ping to db and redis
 app.get(['/healthz', '/api/healthz'], async (req: Request, res: Response) => {
-  try {
-    const pool = getPool();
-    const redis = getRedis();
-
-    const [dbResult, redisResult] = await Promise.all([
-      pool.query('SELECT 1 as up'),
-      redis.ping(),
-    ]);
-
-    const dbStatus = dbResult.rows[0]?.up === 1 ? 'up' : 'down';
-    const redisStatus = redisResult === 'PONG' ? 'up' : 'down';
-
-    const statusCode = dbStatus === 'up' && redisStatus === 'up' ? 200 : 503;
-    res.status(statusCode).json({ db: dbStatus, redis: redisStatus });
-  } catch (error) {
-    req.log?.error({ err: error }, 'healthcheck failed');
-    res.status(503).json({ db: 'down', redis: 'down' });
+  // Checked separately so that one failing does not report the other as down
+  const [db, redis] = await Promise.allSettled([getPool().query('SELECT 1'), getRedis().ping()]);
+  for (const result of [db, redis]) {
+    if (result.status === 'rejected') req.log?.error({ err: result.reason }, 'healthcheck failed');
   }
+  const state = (r: PromiseSettledResult<unknown>) => (r.status === 'fulfilled' ? 'up' : 'down');
+  const healthy = db.status === 'fulfilled' && redis.status === 'fulfilled';
+  res.status(healthy ? 200 : 503).json({ db: state(db), redis: state(redis) });
 });
 
 // Signed provider webhooks: no session, no idempotency key, no IP rate limit
