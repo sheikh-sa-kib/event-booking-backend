@@ -1,0 +1,37 @@
+{
+  "name": "seatlock",
+  "version": "0.0.1",
+  "description": "Event booking system teaching database concurrency, transactions, row-level locking, and idempotency.",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/shared"
+  ],
+  "scripts": {
+    "up": "docker compose up --build --wait",
+    "down": "docker compose down",
+    "reset": "npm run down && npm run up",
+    "dev:api": "cd apps/api && npm run dev",
+    "dev:web": "cd apps/web && npm run dev",
+    "dev": "npm run up && concurrently 'npm:dev:api' 'npm:dev:web'",
+    "build": "npm -w apps/api run build && npm -w apps/web run build",
+    "test": "npm -w apps/api run test",
+    "test:watch": "npm -w apps/api run test:watch",
+    "test:concurrency": "npm -w apps/api run test:concurrency",
+    "typecheck": "npm -w apps/api run typecheck && npm -w apps/web run typecheck",
+    "lint": "npm -w apps/api run lint && npm -w apps/web run lint",
+    "loadtest": "cd loadtest && bash run.sh",
+    "migrations:up": "cd apps/api && npm run migrations:up",
+    "migrations:down": "cd apps/api && npm run migrations:down",
+    "seed": "cd apps/api && npm run seed",
+    "verify:integrity": "cd apps/api && npm run verify:integrity"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

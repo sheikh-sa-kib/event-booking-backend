@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: seatlock-postgres
+    environment:
+      POSTGRES_USER: seatlock
+      POSTGRES_PASSWORD: seatlock
+      POSTGRES_DB: seatlock
+    ports:
+      - "5433:5432"
+    volumes:
+      - seatlock_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seatlock"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+    networks:
+      - seatlock
+
+  redis:
+    image: redis:7-alpine
+    container_name: seatlock-redis
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+    networks:
+      - seatlock
+
+  k6:
+    image: grafana/k6:latest
+    container_name: seatlock-k6
+    profiles:
+      - loadtest
+    volumes:
+      - ./loadtest:/loadtest
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # the API runs on the host (loadtest/run.sh)
+    networks:
+      - seatlock
+
+  reaper-1:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: seatlock-reaper-1
+    # The image has no build step (dist/ does not exist) and config.ts requires the full env
+    working_dir: /app/apps/api
+    command: ["npx", "tsx", "src/workers/reaper.ts"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://seatlock:seatlock@postgres:5432/seatlock
+      REDIS_URL: redis://redis:6379/0
+      REAPER_WORKER_ID: reaper-1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - seatlock
+    profiles:
+      - workers
+
+  reaper-2:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: seatlock-reaper-2
+    # The image has no build step (dist/ does not exist) and config.ts requires the full env
+    working_dir: /app/apps/api
+    command: ["npx", "tsx", "src/workers/reaper.ts"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://seatlock:seatlock@postgres:5432/seatlock
+      REDIS_URL: redis://redis:6379/0
+      REAPER_WORKER_ID: reaper-2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - seatlock
+    profiles:
+      - workers
+
+volumes:
+  seatlock_pgdata:
+
+networks:
+  seatlock:
+    driver: bridge

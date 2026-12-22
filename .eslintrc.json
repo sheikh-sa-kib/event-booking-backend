@@ -1,0 +1,29 @@
+{
+  "root": true,
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "ecmaVersion": 2022,
+    "sourceType": "module"
+  },
+  "env": {
+    "node": true,
+    "browser": true,
+    "es2022": true
+  },
+  "extends": ["prettier"],
+  "overrides": [
+    {
+      "files": ["apps/api/**/*.ts"],
+      "extends": ["eslint:recommended"],
+      "rules": {
+        "no-console": "off",
+        "prefer-const": "error",
+        "no-var": "error"
+      }
+    },
+    {
+      "files": ["apps/web/**/*.{ts,tsx}"],
+      "extends": ["next/core-web-vitals"]
+    }
+  ]
+}

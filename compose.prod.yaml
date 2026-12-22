@@ -1,0 +1,111 @@
+#   docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+# Postgres and Redis publish NO ports: they are reachable only on the private `internal` network.
+name: seatlock
+
+x-api-env: &api-env
+  NODE_ENV: production
+  LOG_LEVEL: info
+  DATABASE_URL: postgresql://${APP_DB_USER:-seatlock_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@postgres:5432/seatlock
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  WEB_ORIGIN: ${PUBLIC_URL:?set PUBLIC_URL}
+  API_ORIGIN: ${PUBLIC_URL}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  LAB_ENABLED: "false"
+  LOCK_STRATEGY: constraint
+  HOLD_TTL_MINUTES: ${HOLD_TTL_MINUTES:-10}
+  PAYMENT_LATENCY_MS: 300
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET}
+  PAYMENT_WEBHOOK_URL: http://api:4000/api/payments/webhook
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: seatlock
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: seatlock
+      APP_DB_USER: ${APP_DB_USER:-seatlock_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=60"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres/10-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seatlock -d seatlock"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+    mem_limit: 512m
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+    mem_limit: 96m
+
+  # One-shot: applies migrations as the schema owner, then exits. The API waits for it.
+  migrate:
+    build: &api-build { context: ., dockerfile: apps/api/Dockerfile }
+    image: seatlock-api:latest
+    command: ["npx", "node-pg-migrate", "--tsx", "-m", "src/db/migrations", "up"]
+    environment:
+      DATABASE_URL: postgresql://seatlock:${POSTGRES_PASSWORD}@postgres:5432/seatlock
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+    restart: "no"
+
+  api:
+    build: *api-build
+    image: seatlock-api:latest
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    networks:
+      internal: {}
+      edge: { aliases: [seatlock-api] }
+    stop_grace_period: 20s
+    mem_limit: 256m
+
+  reaper:
+    build: *api-build
+    image: seatlock-api:latest
+    restart: unless-stopped
+    command: ["node", "--import", "tsx", "src/workers/reaper.ts"]
+    environment:
+      <<: *api-env
+      REAPER_WORKER_ID: reaper-1
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [internal]
+    mem_limit: 192m
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    image: seatlock-web:latest
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    networks:
+      edge: { aliases: [seatlock-web] }
+    mem_limit: 256m
+
+volumes:
+  pgdata:
+
+networks:
+  internal: {}
+  edge:
+    external: true
